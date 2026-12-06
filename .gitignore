@@ -1,0 +1,45 @@
+# Rust
+/target
+Cargo.lock
+
+# Python training artifacts
+train/.venv
+train/__pycache__
+train/output
+train/dataset
+train/*.log
+train/*.pyc
+train/llama-src
+
+# Model weights (huge, not for git)
+models/
+*.gguf
+*.safetensors
+*.bin
+
+# Data - raw sources can be large, keep only corpus digest
+data/raw/
+
+# Logs
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Secrets (precaution)
+*.key
+*.pem
+.env
+.env.local
+*.env
+
+# Telegram session (if any)
+*.session
+*.session-journal
