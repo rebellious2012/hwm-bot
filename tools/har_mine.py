@@ -77,21 +77,22 @@ def main():
             print(f"  action={m.group(2)} fields={[f[1] for f in fields]}")
 
         print("-- hrefs (.php/.cgi/.json/.do) --")
-        hrefs = sorted(set(h for h in re.findall(r'href=(["\'])([^"\']+\.(?:php|cgi|json|do|aspx)[^"\']*)\1', text, re.I)))
+        hrefs = sorted(set(m.group(2) for m in re.finditer(r'href=(["\'])([^"\']+\.(?:php|cgi|json|do|aspx)[^"\']*)\1', text, re.I)))
         for h in hrefs[:80]:
             print("  ", h)
 
         print("-- onclick handlers --")
-        for o in list(dict.fromkeys(re.findall(r'onclick=(["\'])(.*?)\1', text, re.S)))[:60]:
+        for o in list(dict.fromkeys(m.group(2) for m in re.finditer(r'onclick=(["\'])(.*?)\1', text, re.S)))[:60]:
             print("  ", re.sub(r'\s+', ' ', o)[:160])
 
         print("-- element ids --")
-        print("  ", ', '.join(list(dict.fromkeys(re.findall(r'id=(["\'])([^"\']+)?\1', text)))[:200]))
+        ids = [m.group(2) for m in re.finditer(r'id=(["\'])([^"\']*)\1', text)]
+        print("  ", ', '.join(list(dict.fromkeys(ids)))[:200])
 
         print("-- classes --")
         cls = set()
-        for c in re.findall(r'class=(["\'])([^"\']+)\1', text):
-            cls.update(c.split())
+        for c in re.finditer(r'class=(["\'])([^"\']+)\1', text):
+            cls.update(c.group(2).split())
         print("  ", ', '.join(sorted(cls))[:3000])
 
         print("-- inline JS vars (state/tokens/config) --")
