@@ -6,16 +6,20 @@ Cargo.lock
 train/.venv
 train/__pycache__
 train/output
-train/dataset
 train/*.log
 train/*.pyc
 train/llama-src
+# датасеты маленькие и авторские — держим в git, чтобы обучение повторялось на другой машине
+train/dataset/*
+!train/dataset/*.jsonl
 
-# Model weights (huge, not for git)
-models/
+# Model weights — base/safetensors не коммитим; релизный GGUF лежит в models/ через Git LFS
+models/*
 *.gguf
 *.safetensors
 *.bin
+!models/*.gguf
+!models/*.sha256
 
 # Data - raw sources can be large, keep only corpus digest
 data/raw/

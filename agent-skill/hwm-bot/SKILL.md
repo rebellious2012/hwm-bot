@@ -1,0 +1,52 @@
+---
+name: hwm-bot
+description: "Use for HeroesWM (heroeswm.ru) bot + Qwen3.5 finetune work."
+version: 1.0.0
+author: Sofia (Hermes)
+license: MIT
+metadata:
+  hermes:
+    tags: [game-automation, fine-tuning, llama-cpp, qwen35]
+    related_skills: [warspear-bot]
+---
+
+# HeroesWM bot (Герои Войны и Денег, heroeswm.ru)
+
+## When to Use
+Любая работа по боту для heroeswm.ru: обучение Qwen3.5 под игру, реверс протокола (живой браузер + HAR — см. скилл `web-automation-recon`), боевой движок, анти-бан режим.
+
+## Статус проекта
+**Весь срез знаний сеанса задокументирован в репо** (2026-12-07, чтобы продолжить на другой машине): `docs/handoff.md` (полный срез: решения, разбор, что добрать, онбординг), `docs/model-card.md` (SHA256 + LFS + запуск), `docs/architecture.md` (v0.2), `docs/map-selectors.md`, `docs/job-flow.md`; копия этого скилла — `agent-skill/hwm-bot/SKILL.md` (+ `agent-skill/README.md` с инструкцией установки), скрипт разбора HAR — `tools/har_mine.py`, датасеты `train/dataset/*.jsonl` и релизная модель `models/qwen35-hwm-0.8b-Q4_K_M.gguf` (535 МБ, Git LFS, `!models/*.gguf` в .gitignore) — тоже в git. Персистентную память Hermes (профиль Ромки, номера аккаунтов) в git не класть: её заменяет `docs/handoff.md` §2.
+Решения Ромки (2026-12-06, уточнение 2026-12-07): суб-аккаунт для тренировок; **тестирование бота и любой бот/пробный трафик к игре — только на ДРУГОМ устройстве**. На этом хосте Ромка сам заходит в игру своим браузером и снимает HAR/HTML **только для изучения** — это разрешено и ему так проще. Здесь по-прежнему нельзя: логин/запросы бота, запуск плейбуков, любые автоматические действия к игре. Только PvE (без PvP/тактиков); UI — самый простой. Проект: `D:\rabota\rust_projects\hwm-bot` (Rust, cargo 1.100; docs/architecture.md; data/raw — вики+справка daily-help.ru+треды форума; data/corpus/digest.md — сжатая выжимка механик/EV/правил, ядро LoRA-датасета). Архитектура v0.1 также: `C:\Users\Romka\Hermes\задачи\hwm-bot\архитектура.md`. Разведка протокола (на 2026-12-07): снято 4 HAR (карта, `object-info.php?id=68`, `home.php`, `map.php?st=sh`, `object-info.php?id=264` до/после трудоустройства). Селекторы и состояние карты → `docs/map-selectors.md`; поток «устроиться на работу» + анти-бот-гейт → `docs/job-flow.md`; HTML-дампы в `data/raw/har-map.php.html` и `data/raw/har18/` (вне git). Не снято: полный цикл охоты/результат боя, `hunter_guild.php`/`ranger_guild.php`, `task_guild.php`, `leader_guild.php`, `inventory.php`, конец смены, логин в приватном окне. Разведку ведём на новом аккаунте на другом устройстве (там есть внутриигровой курс обучения, который последовательно открывает все механики → снимает HAR по порядку).
+Шаг 1 (2026-12-06, выполнен): Qwen3.5-0.8B лежит в `D:\llama-server\models\` — `Qwen3.5-0.8B-Q8_0.gguf` (795MB) + `mmproj-Qwen3.5-0.8B-Q8_0.gguf` (vision, 110MB), из официального `ggml-org/Qwen3.5-0.8B-GGUF`.
+Шаг 2 (2026-12-06, выполнен): пилот LoRA-дообучения на 154 примерах (83 SFT + 71 CPT) — 5 эпох, r=16, lr=1.5e-4, bf16, USE_HUB_KERNELS=NO (обход triton), merge → HF → GGUF f16 → Q8_0 (774MB) / Q4_K_M (510MB) через llama.cpp b13024. Результат: модель усвоила стиль/персону/отказы на запрещённые темы, но точные цифры не держит — фактику подключаем через RAG из `digest.md`.
+Каталоги: `train/` (venv на uv+py3.12, `dataset/sft.jsonl`, `dataset/cpt.jsonl`, `build_cpt.py`, `finetune.py`, `merge.py`, `pipeline.sh`, `eval_questions.py`), базовые веса `models/Qwen3.5-0.8B` (safetensors 1.75GB). Конвейер merge→GGUF→квант→eval описан в скилле `local-llm-finetuning` (общий рецепт дообучения на этом хосте).
+
+## Pitfalls (проверено)
+- Корпус ГВД: таблицы опыта лежат не в HTML, а в JS-объекте `tbls = {...}` внутри `daily-help.ru/tables/tables.htm` — наивный strip-html даёт 15 символов, нужен разбор JS. `daily-help.ru/about/` отдаёт 403, `about/guilds/worker.htm` и `leader.htm` — 404 (данные берутся из tables.htm).
+- Форум heroeswm.ru отдаёт cp1251; в git-bash `iconv` не имеет флага `-o` — конвертировать перенаправлением: `curl ... | iconv -f cp1251 -t utf-8//IGNORE > file`.
+- Вики-статья: `?action=raw` через curl с обычным UA отдаёт HTML-заглушку Wikimedia; рабочий вариант — UA вида `HWM-corpus-research/1.0 (...)` + `w/index.php?title=...&action=raw`.
+- Штатный llama-server в `D:\llama-server\` (build 11200, сен 2026) НЕ грузит Qwen3.5: `check_tensor_dims: tensor 'blk.0.ssm_beta.weight' not found` — билд старше релиза модели (старые имена qwen3next). Новый бинарь стоит в `D:\llama-server\b13024\` (win-cuda-13.5, GitHub releases b13024; cublas64_13/cudart64_13/cublasLt64_13 скопированы из корня).
+- Запуск: `cd D:\llama-server\b13024 && ./llama-server.exe -m ../models/Qwen3.5-0.8B-Q8_0.gguf --mmproj ../models/mmproj-... -ngl 99 -c 8192 --port <free>`.
+- Qwen3.5 — гибрид thinking/non-thinking: по умолчанию ответ уходит в reasoning_content, content пустой при малом max_tokens. Для быстрых ответов: `"chat_template_kwargs":{"enable_thinking":false}`.
+- Vision работает через llama.cpp mmproj (проверено: корректно описал тестовую картинку). RU язык норм, но знания об игре = галлюцинации — ради этого и файнтюн.
+- `D:\llama-server` — отдельный собственный лаунчер llama.cpp Ромки (llm.ps1 + config\settings.json), к Strata (:8080) НЕ относить. Тестовые сервера поднимать на 8087+.
+- Запрет скриптов: правила игры п.2.2 запрещают автоматику; админ-разрешение через Пресс-Секретаря. В игре есть встроенные капчи (hwm_worker решает через rucaptcha).
+- **LoRA тренировка на Windows/CUDA**: transformers 5.26+ пытается подгрузить hub-kerneлы (FLA/flash-linear-attention) → требует triton, которого нет на Windows. Решение: `USE_HUB_KERNELS=NO` — включает torch-fallback для Gated DeltaNet (медленнее, но работает). Без этого — `ModuleNotFoundError: triton`.
+- **Collator для SFT+labels**: стандартный `DataCollatorWithPadding` не паддит `labels` (list[int] vs tensor). Нужен ручной коллатор: падд `input_ids` до max_len батча (`pad_token_id`), `attention_mask` (0), `labels` (-100).
+- **TrainingArguments**: в transformers 5.26 нет `warmup_ratio` — используй `warmup_steps` (например, 15 на 50 шагов).
+- **GGUF конверт**: llama.cpp b13024 `convert_hf_to_gguf.py` требует `gguf` пакет (`uv pip install gguf`). Путь к модели — Windows-стиль с прямыми слэшами (`D:/path/model.gguf`), обратные слэши съедаются бинарником.
+- **Eval**: Qwen3.5 без `enable_thinking:false` отдаёт пустой `content` и `finish_reason=length` — вся генерация в `reasoning_content`. Для бенчмарка всегда отключай thinking.
+- **HAR-снимки ГВД**: Firefox по умолчанию НЕ пишет тела ответов в HAR (из ~115 записей тело было только у HTML-документа) — перед записью включать в Network-шестерёнке «Логировать тела запросов и ответов», иначе снятая страница бесполезна. Проверять число записей с непустым `response.content.text` сразу после получения HAR.
+- **Состояние ГВД часто живёт в inline-JS, а не в DOM**: `var map_hunt_timer = 0;` (секунды до новой охоты), `PL_JS_SIGN` (приватный токен), `PL_JS_RACE_ID`, локализованные строки с ценой реролла охоты (0.1 алмаза / 100 золота). Ганять `<script>`-блоки страницы на `var NAME = value`, а не только элементы.
+- **В ГВД есть анти-бот-гейт на трудовых действиях (`object_do.php`)**: форма `#getjob_form` на `object-info.php` отправляется inline-скриптом, который кладывает в скрытые поля (а) одноразовые токены страницы `idr`/`id3`/`time_marker`, (б) `num` — арифметическое выражение из HTML, которое должен вычислить JS, (в) `work_code_data_element` — журнал реальных `mousemove/mousedown/mouseup/touch*` со страницы (cX/cY, mX/mY, `time2` от загрузки, `cur_time` = мс от загрузки страницы; в записи 171 событие и 14.3 с до клика), (г) `other_data` — фингерпринт через `market_collectBrowserData(event)`: WebGL `videoCard` (ANGLE GPU), `hardwareConcurrency`, экран, `nav*`, `browserLang`, `touchPoints` и `clickX/clickY` = смещение клика ВНУТРИ rect кнопки (не центр). В CSS формы есть `.getjob_capcha`/`.getjob_capchaInput`/`.grecaptcha-badge` — при подозрении добавляется капча. Отсюда: голое HTTP невозможно, а браузерный бот обязан делать реальные движения мыши 5–20 с перед кликом и запускаться на честном железе/профиле (подмена `other_data` = правка JS страницы = детект).
+- **Секретные значения из HAR не коммитить**: куки сессии (`PHPSESSID`, `hwm_atk`, `pl_id`/`pwnp`), `PL_JS_SIGN` — в `docs/*.md` их быть не должно, перед коммитом грепнуть по id аккаунта/значениям токенов.
+- **GGUF в git только через Git LFS**: GitHub режет файлы >100 МБ без LFS. `git lfs install --local && git lfs track "*.gguf"` (создаёт `.gitattributes`), в `.gitignore` нужен порядок: `models/*`, затем `!models/*.gguf` (негатив должен быть ПОСЛЕ общих `*.gguf`/`models/*`, иначе не переопределяет). Бесплатный тариф GitHub LFS: ~1 ГБ хранения / ~1 ГБ трафика в месяц — один клон 535 МБ съедает половину трафика; если квота кончится — приватный HuggingFace + скрипт загрузки, а в git только SHA256.
+- **Публичный репозиторий**: `.gitignore` должен исключать `models/`, `*.gguf`, `*.safetensors`, `train/.venv/`, `train/output/`, `train/dataset/`, `data/raw/`, `target/`, `Cargo.lock`, `*.log`, `*.session`. README — с дисклеймером «личное исследование, не для публичного использования», MIT лицензия код, данные по лицензиям источников.
+
+## Архитектура (план)
+**Транспорт: живой браузер, а не голое HTTP (решение Ромки, v0.2).** headful Chromium через CDP/Playwright: реальные клики/ввод/скролл, рандомные паузы, клик не в центр кнопки. Отдельной «страницы логина» в UX нет — сессия подхватывается при заходе на сайт, но холодный логин обязателен в обвязке: сессия живёт ~сутки, слетает по IP/сбросу и иногда требует капчи, поэтому браузерным кукам полагаться нельзя. Детект в ГВД — по ТАЙМИНГАМ (клик ровно через N сек после отката таймера), а не по фингерпринту: в плейбуках джиттер в минуты, иногда пропущенный цикл.
+Игра HTML/cp1251 — состояние читать детерминированно из DOM, vision только для скриншотов/логов. Модель = стратег-мозг (кем качаться, рынок, гилд-квесты, поведение «как человек»), бой — точный движок по статам. Корпус: форум-стратегии, вики статов, дистилляция со Strata, self-play симулятора. LoRA на 5060 Ti 16GB → GGUF.
+
+## Прецеденты на GitHub
+`zhisme/hwm_worker` (Ruby, авто-капча+охота), `heroeswmbot/heroeswm_telegram_bot_def` (парсит mapwars.php), heroeswm-telegram-bot.ru (бои ГО/ГН/ГВ — похоже с разрешения).
